@@ -1,0 +1,22 @@
+# Post-meeting package iii (#166): descriptive, not part of a frozen protocol.
+# P15 shared-hyperparameter wiring matrix, Person Activity: lrc, lrc_init,
+# lrc_cal (outside ncp: "lrc_cal transfer", the inter factor on every unit)
+# x dense, dense3, ncp; seeds 40-44; one lr / clip for every arm. 45 fits.
+#   ./cluster/submit_suite.sh configs/suite/p15_pa.yaml p15-pa
+task: pa
+stage: final
+cells:
+  lrc: [dense, dense3, ncp]
+  lrc_init: [dense, dense3, ncp]
+  lrc_cal: [dense, dense3, ncp]
+param_budget: 30000
+seeds: [40, 41, 42, 43, 44]
+epochs: 50
+ode_unfolds: 6
+dt_scale: auto
+extra_args: [--deterministic]
+fixed: {lr: 0.001, clipnorm: null}
+cluster: {runs_per_gpu: 3, walltime: "06:00:00"}
+heavy:
+  wirings: [ncp]
+  cluster: {runs_per_gpu: 1}

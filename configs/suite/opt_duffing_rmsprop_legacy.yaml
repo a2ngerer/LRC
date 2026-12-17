@@ -1,0 +1,17 @@
+# Post-meeting package iii (#166): descriptive, not part of a frozen protocol.
+# Optimiser sensitivity (part E), Duffing, P15 protocol with --optimizer rmsprop_legacy;
+# baselines (suite RMSprop) are the lrc arms of p15_duffing.yaml. 5 fits.
+#   ./cluster/submit_suite.sh configs/suite/opt_duffing_rmsprop_legacy.yaml opt-duffing-rmsprop_legacy
+task: lv
+system: duffing
+stage: final
+cells:
+  lrc: [ncp]
+param_budget: 4000
+seeds: [40, 41, 42, 43, 44]
+epochs: 450
+ode_unfolds: 6
+dt_scale: auto
+extra_args: [--forcing, mixed, --deterministic, --optimizer, rmsprop_legacy]
+fixed: {lr: 0.003, clipnorm: 1.0}
+cluster: {runs_per_gpu: 3, walltime: "05:00:00"}
