@@ -1,0 +1,18 @@
+# Post-meeting package iii (#166): descriptive, not part of a frozen protocol.
+# RMSprop epsilon control, Person Activity lrc/ncp: tf.keras.optimizers.RMSprop
+# (epsilon inside the square root) with epsilon 1e-14; baseline 1e-7 is the lrc_ncp
+# arm of p15_pa.yaml. Own run folder per epsilon (result names carry no
+# optimizer settings). 5 fits.
+#   ./cluster/submit_suite.sh configs/suite/eps_pa_1e-14.yaml eps-pa-1e-14
+task: pa
+stage: final
+cells:
+  lrc: [ncp]
+param_budget: 30000
+seeds: [40, 41, 42, 43, 44]
+epochs: 50
+ode_unfolds: 6
+dt_scale: auto
+extra_args: [--deterministic, --opt-epsilon, "1e-14"]
+fixed: {lr: 0.001, clipnorm: null}
+cluster: {runs_per_gpu: 1, walltime: "06:00:00"}
