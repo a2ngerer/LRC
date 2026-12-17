@@ -189,45 +189,47 @@ def forward(model, x, t):
     return outs[:-2], outs[-2], outs[-1]
 
 
-def one_step_jacobians(model, seqs, x, tau, blocks, n=JAC_N):
-    """{(B, A): median spectral norm of d B_T / d A_{T-1}} and
-    {B: d B_T / d x_T} for the first block (A = 'input')."""
+def one_step_jacobians(model, seqs, x, tau, blocks, n=JAC_N, chunk=8):
+    """{(B, A): median spectral norm of d B_T / d A_{T-1}}; the first block
+    against the input at T (A = 'input'). Computed in chunks of ``chunk``
+    windows: a full batch_jacobian of a wide dense layer does not fit on one
+    GPU (264 units x 64 windows)."""
     rnns = rnn_layers(model)
     for k in range(1, len(rnns)):     # stacked: layer k reads layer k-1's output
         src = tf.nest.flatten(rnns[k].input)[0]
         if src is not rnns[k - 1].output and src.ref() != rnns[k - 1].output.ref():
             return {}
-    x_t = tf.constant(x[:n, -1], tf.float32)
-    tau_t = tf.constant(tau[:n, -1], tf.float32)
-    prev = [tf.constant(s[:n, -2], tf.float32) for s in seqs]
-    with tf.GradientTape(persistent=True) as tape:
-        tape.watch(prev)
-        tape.watch(x_t)
-        inp, new = x_t, []
-        for r, p in zip(rnns, prev):
-            out, _ = r.cell((inp, tau_t), [p])
-            new.append(out)
-            inp = out
     names = list(blocks)
-    res = {}
-
-    def norm(jac):
-        return float(np.median(np.linalg.svd(jac, compute_uv=False)[:, 0]))
-
-    for i, b in enumerate(names):
-        lb, ib = blocks[b]
-        a_name = "input" if i == 0 else names[i - 1]
-        src = x_t if i == 0 else prev[blocks[a_name][0]]
-        jac = tape.batch_jacobian(new[lb], src).numpy()
-        rows = slice(None) if ib is None else ib
-        if i == 0:
-            jac = jac[:, rows, :]
-        else:
-            ia = blocks[a_name][1]
-            jac = jac[:, rows][:, :, slice(None) if ia is None else ia]
-        res[(b, a_name)] = norm(jac)
-    del tape
-    return res
+    norms = {}
+    n = min(n, len(x))
+    for lo in range(0, n, chunk):
+        hi = min(lo + chunk, n)
+        x_t = tf.constant(x[lo:hi, -1], tf.float32)
+        tau_t = tf.constant(tau[lo:hi, -1], tf.float32)
+        prev = [tf.constant(s[lo:hi, -2], tf.float32) for s in seqs]
+        with tf.GradientTape(persistent=True) as tape:
+            tape.watch(prev)
+            tape.watch(x_t)
+            inp, new = x_t, []
+            for r, p in zip(rnns, prev):
+                out, _ = r.cell((inp, tau_t), [p])
+                new.append(out)
+                inp = out
+        for i, b in enumerate(names):
+            lb, ib = blocks[b]
+            a_name = "input" if i == 0 else names[i - 1]
+            src = x_t if i == 0 else prev[blocks[a_name][0]]
+            jac = tape.batch_jacobian(new[lb], src).numpy()
+            rows = slice(None) if ib is None else ib
+            if i == 0:
+                jac = jac[:, rows, :]
+            else:
+                ia = blocks[a_name][1]
+                jac = jac[:, rows][:, :, slice(None) if ia is None else ia]
+            norms.setdefault((b, a_name), []).append(
+                np.linalg.svd(jac, compute_uv=False)[:, 0])
+        del tape
+    return {k: float(np.median(np.concatenate(v))) for k, v in norms.items()}
 
 
 def lrc_box(model, seqs, tau):
